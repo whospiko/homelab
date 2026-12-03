@@ -5,44 +5,86 @@
   become: true
 
   tasks:
-    # 1. Update package repository
+    # 1. Update APT cache
     - name: Update apt cache
       apt:
         update_cache: yes
         cache_valid_time: 3600
 
-    # 2. Install Java 21 and dependencies
-    - name: Install Java 21 and dependencies
+    # 2. Install dependencies
+    - name: Install required dependencies
       apt:
         name:
-          - fontconfig
-          - openjdk-21-jre
-          - gnupg
-          - curl
           - wget
+          - gpg
+          - ca-certificates
+          - fontconfig
+          - curl
+          - gnupg
         state: present
         update_cache: yes
 
-    # 3. Ensure Java 21 is the default
-    - name: Set Java 21 as default
-      command: update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
-      changed_when: false
-
-    # 4. Create apt keyrings directory
+    # 3. Create APT keyrings directory
     - name: Ensure apt keyrings directory exists
       file:
         path: /etc/apt/keyrings
         state: directory
         mode: '0755'
 
-    # 5. Download Jenkins GPG key
+    # 4. Download Adoptium GPG key
+    - name: Download Adoptium GPG key
+      get_url:
+        url: https://packages.adoptium.net/artifactory/api/gpg/key/public
+        dest: /tmp/adoptium.asc
+        mode: '0644'
+
+    # 5. Convert GPG key
+    - name: Convert Adoptium GPG key
+      command:
+        cmd: gpg --dearmor --yes -o /etc/apt/keyrings/adoptium.gpg /tmp/adoptium.asc
+        creates: /etc/apt/keyrings/adoptium.gpg
+
+    # 6. Set GPG key permissions
+    - name: Set Adoptium GPG key permissions
+      file:
+        path: /etc/apt/keyrings/adoptium.gpg
+        owner: root
+        group: root
+        mode: '0644'
+
+    # 7. Add Adoptium repository
+    - name: Add Adoptium repository
+      apt_repository:
+        repo: "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main"
+        state: present
+        filename: adoptium
+        update_cache: yes
+
+    # 8. Install Java 21
+    - name: Install Java 21
+      apt:
+        name: temurin-21-jdk
+        state: present
+        update_cache: yes
+
+    # 9. Verify Java installation
+    - name: Verify Java version
+      command: java -version
+      register: java_version
+      changed_when: false
+
+    - name: Display Java version
+      debug:
+        var: java_version.stderr
+
+    # 10. Install Jenkins repository key
     - name: Download Jenkins GPG key
       get_url:
         url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
         dest: /etc/apt/keyrings/jenkins-keyring.asc
         mode: '0644'
 
-    # 6. Add Jenkins repository
+    # 11. Add Jenkins repository
     - name: Add Jenkins repository
       apt_repository:
         repo: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
@@ -50,26 +92,27 @@
         filename: jenkins
         update_cache: yes
 
-    # 7. Install Jenkins
+    # 12. Install Jenkins
     - name: Install Jenkins
       apt:
         name: jenkins
         state: present
+        update_cache: yes
 
-    # 8. Enable Jenkins service
+    # 13. Enable Jenkins service
     - name: Enable Jenkins service
       systemd:
         name: jenkins
         enabled: yes
         daemon_reload: yes
 
-    # 9. Start Jenkins
+    # 14. Start Jenkins
     - name: Start Jenkins service
       systemd:
         name: jenkins
         state: started
 
-    # 10. Wait for Jenkins HTTP port
+    # 15. Wait for Jenkins HTTP port
     - name: Wait for Jenkins HTTP port
       wait_for:
         host: 127.0.0.1
@@ -78,14 +121,14 @@
         delay: 10
         timeout: 300
 
-    # 11. Wait for initial Jenkins configuration
+    # 16. Wait for Jenkins configuration
     - name: Wait for Jenkins configuration
       wait_for:
         path: /var/lib/jenkins/config.xml
         state: present
         timeout: 120
 
-    # 12. Configure Jenkins controller with zero executors
+    # 17. Configure Jenkins controller with zero executors
     - name: Enforce zero executors on Jenkins controller
       replace:
         path: /var/lib/jenkins/config.xml
