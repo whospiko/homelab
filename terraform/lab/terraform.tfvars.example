@@ -2,3 +2,5 @@ ssh_keys = [
   "ssh-ed25519 AAAA... your-first-laptop-key ... user@laptop1",
   "ssh-ed25519 AAAA... your-second-laptop-key ... user@laptop2"
 ]
+
+proxmox_api_token = "terraform-prov@pve!terraform_id=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
