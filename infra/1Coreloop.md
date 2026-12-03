@@ -43,8 +43,14 @@
 # Task 1: Provision the Guests (Terraform)
 
 
+## Create the Terraform File
 
+Still inside your automation container (~/terraform/lab), create a new file:
 
+```bash
+nano core-loop.tf
+```
+Paste the following code. I have configured the IPs, RAM, and crucially, added nesting = true and keyctl = true to the Docker agent so it can run containers inside the LXC.
 
 
 
