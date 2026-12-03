@@ -1,0 +1,66 @@
+# 📋 Phase 1 Checklist: The Core Loop
+
+**Exit Criterion for Phase 1:** A developer pushes code to Gitea, Jenkins automatically sees it, spins up a Docker agent, runs a test pipeline, and reports the status back to Gitea—with zero manual clicking.
+
+## 🏗️ Task 1: Provision the Guests (Terraform)
+
+- [ ] `git-forge` (CT 202): 2 vCPU / 2 GB RAM / IP `192.168.100.51`
+- [ ] `jenkins-controller` (CT 203): 2 vCPU / 3 GB RAM / IP `192.168.100.52`
+- [ ] `jenkins-agent-docker` (CT 204): 2 vCPU / 2 GB RAM / IP `192.168.100.53`
+- [ ] **Special Terraform config:** The agent container will need `nesting = true` and `keyctl = true` in its features so it can run Docker inside an unprivileged LXC.
+- [ ] Run `terraform apply` and verify all three containers are running in the Proxmox UI.
+
+## ⚙️ Task 2: Configure the Git Forge (Ansible)
+
+- [ ] Create an Ansible inventory file mapping the new IPs.
+- [ ] Write an Ansible role to install Gitea (using SQLite as the database to keep it lightweight for now).
+- [ ] Verify Gitea is accessible at `http://192.168.100.51:3000`.
+- [ ] Complete the initial Gitea web setup and create an admin user.
+
+## 🧠 Task 3: Configure the Jenkins Controller (Ansible)
+
+- [ ] Write an Ansible role to install Java 17 and Jenkins.
+- [ ] **Crucial production rule:** Configure Jenkins with 0 executors. It is a controller only; it must not run builds.
+- [ ] Install essential Jenkins plugins via the CLI or UI (Git, Docker Pipeline, Pipeline, Gitea).
+- [ ] Verify Jenkins is accessible at `http://192.168.100.52:8080`.
+
+## 💪 Task 4: Configure the Jenkins Agent (Ansible)
+
+- [ ] Write an Ansible role to install Docker on the `jenkins-agent-docker` container.
+- [ ] Create a dedicated `jenkins` user on the agent.
+- [ ] Generate SSH keys on the Jenkins Controller, and authorize them on the Agent. (This allows the controller to SSH into the agent to delegate builds.)
+
+## 🔗 Task 5: Connect the Core Loop
+
+- [ ] In Jenkins, add `jenkins-agent-docker` as a permanent node (launch method: SSH).
+- [ ] In Jenkins, add the Gitea IP and credentials so it can clone repositories.
+- [ ] In Gitea, create a new repository (e.g., `hello-devsecops`).
+- [ ] Create a simple `Jenkinsfile` in that repository.
+- [ ] In Gitea, configure a webhook to trigger Jenkins on push.
+
+---
+
+# Task 1: Provision the Guests (Terraform)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
