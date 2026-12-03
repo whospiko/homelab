@@ -1,59 +1,92 @@
+
 ---
 - name: Install and Configure Jenkins Controller
   hosts: jenkins_controller
   become: true
-  
+
   tasks:
+    # 1. Update package repository
     - name: Update apt cache
       apt:
         update_cache: yes
+        cache_valid_time: 3600
 
-    - name: Install Java 17 and dependencies
+    # 2. Install Java 21 and dependencies
+    - name: Install Java 21 and dependencies
       apt:
         name:
           - fontconfig
-          - openjdk-17-jre
+          - openjdk-21-jre
           - gnupg
           - curl
           - wget
         state: present
+        update_cache: yes
 
+    # 3. Ensure Java 21 is the default
+    - name: Set Java 21 as default
+      command: update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+      changed_when: false
+
+    # 4. Create apt keyrings directory
     - name: Ensure apt keyrings directory exists
       file:
         path: /etc/apt/keyrings
         state: directory
         mode: '0755'
 
-    - name: Download Jenkins GPG key (2026 version)
+    # 5. Download Jenkins GPG key
+    - name: Download Jenkins GPG key
       get_url:
         url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
         dest: /etc/apt/keyrings/jenkins-keyring.asc
         mode: '0644'
 
+    # 6. Add Jenkins repository
     - name: Add Jenkins repository
       apt_repository:
         repo: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
         state: present
         filename: jenkins
+        update_cache: yes
 
+    # 7. Install Jenkins
     - name: Install Jenkins
       apt:
         name: jenkins
         state: present
-        update_cache: yes
 
-    - name: Ensure Jenkins service is running and enabled
+    # 8. Enable Jenkins service
+    - name: Enable Jenkins service
+      systemd:
+        name: jenkins
+        enabled: yes
+        daemon_reload: yes
+
+    # 9. Start Jenkins
+    - name: Start Jenkins service
       systemd:
         name: jenkins
         state: started
-        enabled: yes
 
-    - name: Wait for Jenkins to generate its initial configuration
+    # 10. Wait for Jenkins HTTP port
+    - name: Wait for Jenkins HTTP port
+      wait_for:
+        host: 127.0.0.1
+        port: 8080
+        state: started
+        delay: 10
+        timeout: 300
+
+    # 11. Wait for initial Jenkins configuration
+    - name: Wait for Jenkins configuration
       wait_for:
         path: /var/lib/jenkins/config.xml
         state: present
+        timeout: 120
 
-    - name: Enforce 0 Executors (Controller-Only Rule)
+    # 12. Configure Jenkins controller with zero executors
+    - name: Enforce zero executors on Jenkins controller
       replace:
         path: /var/lib/jenkins/config.xml
         regexp: '<numExecutors>[0-9]+</numExecutors>'

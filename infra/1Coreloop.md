@@ -221,7 +221,6 @@ The Gitea service is now running, but it needs its initial configuration.
 
 # Task 3: Configure the Jenkins Controller (Ansible)
 
-
 ## Update the Ansible Inventory
 
 
@@ -258,3 +257,71 @@ in ansible jenkins.yml
 ansible-playbook -i inventory.ini jenkins.yml
 ```
 What to expect: Ansible will take a minute or two to download and install Java and Jenkins. If successful, the bottom of the output should say failed=0.
+
+
+# Task 4: Configure the Jenkins Agent (Ansible)
+
+## Update the Ansible Inventory
+
+In your automation container (~/ansible/homelab), open the inventory file:
+
+```bash
+nano inventory.ini
+```
+Add the [jenkins_agent] group:
+
+```ini
+[forge]
+git-forge ansible_host=192.168.100.51
+
+[jenkins_controller]
+jenkins-controller ansible_host=192.168.100.52
+
+[jenkins_agent]
+jenkins-agent-docker ansible_host=192.168.100.53
+
+[all:vars]
+ansible_user=root
+ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+```
+
+## Get the SSH Keys from the Jenkins Controller
+
+For Jenkins to connect to the agent, the Controller needs an SSH key, and the Agent needs to trust it.
+
+1. SSH into your Jenkins Controller:
+
+```bash
+ssh root@192.168.100.52
+```
+2. Switch to the jenkins user (which was created automatically when you installed Jenkins):
+
+```bash
+su - jenkins -s /bin/bash
+```
+3. Generate an SSH key pair for the Jenkins user (press Enter for all prompts to accept defaults):
+
+```bash
+ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N ""
+```
+
+4. Copy the PUBLIC key (you will need this for the Ansible playbook):
+
+
+```bash
+cat ~/.ssh/id_rsa.pub
+```
+(Highlight and copy this output. It starts with ssh-rsa AAAA...)
+
+
+5. Copy the PRIVATE key (you will paste this into the Jenkins UI shortly):
+
+```bash
+cat ~/.ssh/id_rsa
+```
+(Highlight and copy the entire output, including -----BEGIN OPENSSH PRIVATE KEY----- and -----END OPENSSH PRIVATE KEY-----)
+
+6. Type exit twice to get back to your automation container.
+
+# Task 5: Connect the Core Loop
+
