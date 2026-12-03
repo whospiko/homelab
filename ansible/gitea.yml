@@ -30,9 +30,6 @@
         mode: '0755'
         owner: root
         group: root
-      # This prevents downloading it again if it already exists
-      args:
-        creates: /usr/local/bin/gitea
 
     - name: Create required directories for Gitea
       file:
