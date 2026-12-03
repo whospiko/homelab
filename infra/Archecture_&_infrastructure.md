@@ -72,18 +72,18 @@ Provisioning flow: Terraform apply → Proxmox API → empty guests exist → An
 
 ## 5. Guest Inventory (authoritative)
 
-| VMID | Hostname             | Type       | vCPU    | RAM          | Disk | VLAN | IP          | Role                                       |
-|------|----------------------|------------|---------|--------------|------|------|-------------|--------------------------------------------|
-| —    | pve-01               | host       | —       | 3GB reserved | —    | 10   | 10.10.10.10 | Hypervisor                                 |
-| 201  | automation           | LXC        | 2       | 2GB          | 16GB | 20   | 10.10.20.10 | Terraform/OpenTofu, Ansible, kubectl, helm |
-| 202  | git-forge            | LXC        | 2       | 2GB          | 16GB | 20   | 10.10.20.11 | Gitea/Forgejo + SSH                        |
-| 203  | jenkins-controller   | LXC        | 2       | 3GB          | 16GB | 20   | 10.10.20.12 | Jenkins master, numExecutors=0             |
-| 204  | jenkins-agent-docker | LXC        | 2       | 2GB          | 24GB | 20   | 10.10.20.13 | Docker host for ephemeral build agents     |
-| 205  | vault                | LXC        | 1       | 1.5GB        | 8GB  | 20   | 10.10.20.14 | HashiCorp Vault (Raft or dev-mode)         |
-| 206  | sonarqube            | LXC        | 2       | 3GB          | 16GB | 20   | 10.10.20.15 | SonarQube CE (JVM heap capped)             |
-| 207  | registry             | LXC        | 1       | 1GB          | 32GB | 20   | 10.10.20.16 | registry:2 (Harbor = on-demand exercise)   |
-| 210  | k3s-server           | LXC or VM¹ | 2       | 4GB          | 32GB | 30   | 10.10.30.10 | k3s single node + Flux                     |
-| —    | Total                |            | 14 vCPU | 21.5GB       |      |      |             | 7.5GB headroom                             |
+| VMID 	| Hostname             	| Type           	| vCPU    	| RAM          	| Disk 	| IP             	| Role                                       	|
+|------	|----------------------	|----------------	|---------	|--------------	|------	|----------------	|--------------------------------------------	|
+| —    	| pve1                 	| host           	| —       	| 3GB reserved 	| —    	| 192.168.100.10 	| Hypervisor                                 	|
+| 201  	| automation           	| LXC            	| 2       	| 2GB          	| 16GB 	| 192.168.100.50 	| Terraform/OpenTofu, Ansible, kubectl, helm 	|
+| 202  	| git-forge            	| LXC            	| 2       	| 2GB          	| 16GB 	| 192.168.100.51 	| Gitea/Forgejo + SSH                        	|
+| 203  	| jenkins-controller   	| LXC            	| 2       	| 3GB          	| 16GB 	| 192.168.100.52 	| Jenkins master, numExecutors=0             	|
+| 204  	| jenkins-agent-docker 	| LXC            	| 2       	| 2GB          	| 24GB 	| 192.168.100.53 	| Docker host for ephemeral build agents     	|
+| 205  	| vault                	| LXC            	| 1       	| 1.5GB        	| 8GB  	| 192.168.100.54 	| HashiCorp Vault (Raft or dev-mode)         	|
+| 206  	| sonarqube            	| LXC            	| 2       	| 3GB          	| 16GB 	| 192.168.100.55 	| SonarQube CE (JVM heap capped)             	|
+| 207  	| registry             	| LXC            	| 1       	| 1GB          	| 32GB 	| 192.168.100.56 	| registry:2 (Harbor = on-demand exercise)   	|
+| 210  	| k3s-server           	| VM (exception) 	| 2       	| 4GB          	| 32GB 	| 192.168.100.60 	| k3s single node + Flux                     	|
+| —    	| Total                	|                	| 14 vCPU 	| 21.5GB       	|      	|                	| ~10GB headroom                             	|
 
 
 ¹ Prefer VM for k3s if nesting/keyctl in LXC proves unstable — this is the one justified VM exception.
@@ -94,47 +94,25 @@ CPU note: LXC cores sets a cpuset limit. With only 4 physical cores, avoid pinni
 
 ## 6. Network Design
 
-| VLAN | Name            | Subnet        | Gateway | Members                                          |
-|------|-----------------|---------------|---------|--------------------------------------------------|
-| 10   | Management      | 10.10.10.0/24 | .1      | pve-01, switch/AP                                |
-| 20   | Services        | 10.10.20.0/24 | .1      | automation, git, Jenkins, Vault, Sonar, registry |
-| 30   | Lab / Workloads | 10.10.30.0/24 | .1      | k3s-server, future k3s agents                    |
+### Network Topology: Flat Network (192.168.100.0/24)
 
-Segmentation rule: inter-VLAN default-deny; allow only flows in the matrix below.
+- Gateway/Router: 192.168.100.1 (Consumer router / edge device)
 
-### Firewall matrix (allow-list)
+- Proxmox Bridge: vmbr0 (VLAN-aware disabled for now to simplify learning)
 
-| Source               	| Destination              	| Port(s)                          	| Purpose                                  	|   	|
-|----------------------	|--------------------------	|----------------------------------	|------------------------------------------	|---	|
-| Admin workstation    	| VLAN 10/20/30 (UIs, SSH) 	| 22, 8006, 3000, 8080, 8200, 9000 	| Administration                           	|   	|
-| All VLANs            	| DNS resolver             	| 53                               	| Name resolution                          	|   	|
-| All VLANs            	| NTP                      	| 123                              	| Time sync (Vault, TLS, k3s depend on it) 	|   	|
-| All VLANs            	| Internet                 	| 443                              	| Package/image pulls                      	|   	|
-| jenkins-agent-docker 	| jenkins-controller       	| 8080, 50000                      	| Agent ↔ controller (JNLP)                	|   	|
-| jenkins-agent-docker 	| git-forge                	| 3000, 2222                       	| Clone                                    	|   	|
-| jenkins-agent-docker 	| registry                 	| 5000                             	| Push images                              	|   	|
-| jenkins-agent-docker 	| sonarqube                	| 9000                             	| Quality gate                             	|   	|
-| jenkins-agent-docker 	| vault                    	| 8200                             	| AppRole creds                            	|   	|
-| automation           	| k3s-server               	| 6443                             	| kubectl / bootstrap                      	|   	|
-| k3s-server           	| git-forge                	| 3000, 2222                       	| Flux pull (GitOps)                       	|   	|
-| k3s-server           	| registry                 	| 5000                             	| Image pull                               	|   	|
-| k3s-server           	| vault                    	| 8200                             	| Runtime secrets (if used)                	|   	|
+### Network Rules:
 
-Deliberately absent: Jenkins → k3s. Deployment is pull-based via Flux. This is the production pattern.
+- All guests receive an IP in the 192.168.100.0/24 range.
 
-### Service ports reference
+- Inter-guest communication is unrestricted for Phase 0–4.
 
-| Service                   	| Port(s)                  	| Protocol   	|
-|---------------------------	|--------------------------	|------------	|
-| Proxmox UI                	| 8006                     	| HTTPS      	|
-| Gitea                     	| 3000 (HTTP), 2222 (SSH)  	| TCP        	|
-| Jenkins                   	| 8080 (UI), 50000 (agent) 	| TCP        	|
-| Vault                     	| 8200                     	| HTTP/HTTPS 	|
-| SonarQube                 	| 9000                     	| HTTP       	|
-| Registry                  	| 5000                     	| HTTP       	|
-| k3s API                   	| 6443                     	| HTTPS      	|
-| k3s VXLAN (if multi-node) 	| 8472/udp                 	| UDP        	|
-| kubelet                   	| 10250                    	| HTTPS      	|
+- Future State: Once the core DevSecOps loop is stable, we will migrate to VLANs (10 Mgmt, 20 Services, 30 Lab) and implement a default-deny firewall.
+
+### Firewall Status:
+
+- Currently Disabled at the Datacenter level to prevent lockout during initial build.
+
+- Will be enabled in Phase 5 (Hardening) after explicit allow-rules are created for SSH (22) and Proxmox UI (8006).
 
 ## 7. Storage Design
 
@@ -262,15 +240,15 @@ Non-negotiable: restore one LXC and one k3s workload before trusting the backup 
 
 ## 12. Security Posture Checklist
 
-- [ ] Proxmox UI: 2FA enabled, admin access restricted to Mgmt VLAN
-- [ ] API tokens scoped per consumer (Terraform ≠ Ansible ≠ human)
-- [ ] All guests unprivileged LXC (k3s LXC exception: nesting + keyctl only)
-- [ ] Inter-VLAN default-deny verified with a test connection from Lab → Mgmt
-- [ ] SSH key-only auth; passwords disabled; no root login
-- [ ] Jenkins controller: 0 executors, admin-only UI, no anonymous read
-- [ ] CI gates: Gitleaks, Semgrep, Trivy (fail CRITICAL), SonarQube quality gate
-- [ ] No secrets in Git — verified by Gitleaks on every push
-- [ ] Registry: auth enabled (even in lab); images signed with cosign (stretch)
+- [ ] Proxmox UI: 2FA enabled, admin access restricted
+- [x] API tokens scoped per consumer (Terraform ≠ Ansible ≠ human)
+- [x] All guests unprivileged LXC (k3s LXC exception: nesting + keyctl only)
+- [ ] ~~Inter-VLAN default-deny verified~~ (Deferred: Currently using Flat network)
+- [x] SSH key-only auth; passwords disabled; no root login
+- [ ] Jenkins controller: 0 executors, admin-only UI, no anonymous read (Phase 1)
+- [ ] CI gates: Gitleaks, Semgrep, Trivy (fail CRITICAL), SonarQube quality gate (Phase 3)
+- [ ] No secrets in Git — verified by Gitleaks on every push (Phase 3)
+- [ ] Registry: auth enabled (even in lab); images signed with cosign (stretch) (Phase 2)
 - [ ] Host patched monthly; guests patched monthly via Ansible
 - [ ] Backup restore tested (record date: ________)
 
