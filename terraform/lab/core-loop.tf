@@ -16,7 +16,7 @@ resource "proxmox_virtual_environment_container" "git_forge" {
       }
     }
     user_account {
-      keys = [var.ssh_keys]
+      keys = var.ssh_keys
     }
   }
 
@@ -60,7 +60,7 @@ resource "proxmox_virtual_environment_container" "jenkins_controller" {
       }
     }
     user_account {
-      keys = [var.ssh_keys]
+      keys = var.ssh_keys
     }
   }
 
@@ -104,7 +104,7 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
       }
     }
     user_account {
-      keys = [var.ssh_keys]
+      keys = var.ssh_keys
     }
   }
 
