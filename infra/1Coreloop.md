@@ -52,19 +52,25 @@ nano core-loop.tf
 ```
 Paste the following code. I have configured the IPs, RAM, and crucially, added nesting = true and keyctl = true to the Docker agent so it can run containers inside the LXC.
 
+## Deploy the Infrastructure
 
+terraform init
+terraform plan
+terraform apply
 
+## Verify
 
+1. Open the Proxmox UI. You should see CT 202, CT 203, and CT 204 created and running.
 
+2. From your laptop terminal, try to ping them to verify network routing:
 
+ping 192.168.100.51
+ping 192.168.100.52
+ping 192.168.100.53
 
+3. Try to SSH into one of them from your laptop (if you added your public key):
 
-
-
-
-
-
-
+ssh root@192.168.100.51
 
 
 
