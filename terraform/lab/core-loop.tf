@@ -132,6 +132,6 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
   # CRUCIAL FOR DOCKER INSIDE LXC:
   features {
     nesting = true
-    keyctl  = true
+    #keyctl  = true
   }
 }
