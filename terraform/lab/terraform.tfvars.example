@@ -1,1 +1,4 @@
-ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... your email@host"
+ssh_keys = [
+  "ssh-ed25519 AAAA... your-first-laptop-key ... user@laptop1",
+  "ssh-ed25519 AAAA... your-second-laptop-key ... user@laptop2"
+]

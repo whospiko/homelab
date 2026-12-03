@@ -2,9 +2,9 @@
 # 1. Gitea / Git Forge (CT 202)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "git_forge" {
-  description = "Gitea Git Forge"
-  node_name   = "pve1"
-  vm_id       = 202
+  description  = "Gitea Git Forge"
+  node_name    = "pve1"
+  vm_id        = 202
   unprivileged = true
 
   initialization {
@@ -16,7 +16,7 @@ resource "proxmox_virtual_environment_container" "git_forge" {
       }
     }
     user_account {
-      keys = [var.ssh_public_key] 
+      keys = [var.ssh_keys]
     }
   }
 
@@ -31,7 +31,7 @@ resource "proxmox_virtual_environment_container" "git_forge" {
   }
 
   operating_system {
-    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst" 
+    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
     type             = "debian"
   }
 
@@ -46,9 +46,9 @@ resource "proxmox_virtual_environment_container" "git_forge" {
 # 2. Jenkins Controller (CT 203)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "jenkins_controller" {
-  description = "Jenkins Controller - 0 Executors"
-  node_name   = "pve1"
-  vm_id       = 203
+  description  = "Jenkins Controller - 0 Executors"
+  node_name    = "pve1"
+  vm_id        = 203
   unprivileged = true
 
   initialization {
@@ -60,7 +60,7 @@ resource "proxmox_virtual_environment_container" "jenkins_controller" {
       }
     }
     user_account {
-      keys = [var.ssh_public_key]
+      keys = [var.ssh_keys]
     }
   }
 
@@ -75,7 +75,7 @@ resource "proxmox_virtual_environment_container" "jenkins_controller" {
   }
 
   operating_system {
-    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst" 
+    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
     type             = "debian"
   }
 
@@ -90,9 +90,9 @@ resource "proxmox_virtual_environment_container" "jenkins_controller" {
 # 3. Jenkins Agent Docker (CT 204)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
-  description = "Jenkins Agent (Docker host)"
-  node_name   = "pve1"
-  vm_id       = 204
+  description  = "Jenkins Agent (Docker host)"
+  node_name    = "pve1"
+  vm_id        = 204
   unprivileged = true
 
   initialization {
@@ -104,7 +104,7 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
       }
     }
     user_account {
-      keys = [var.ssh_public_key]
+      keys = [var.ssh_keys]
     }
   }
 
@@ -119,7 +119,7 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
   }
 
   operating_system {
-    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst" 
+    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
     type             = "debian"
   }
 

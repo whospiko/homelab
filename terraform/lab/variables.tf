@@ -1,4 +1,4 @@
-variable "ssh_public_key" {
-  description = "SSH public key for root access to LXC containers"
-  type        = string
+variable "ssh_keys" {
+  description = "List of SSH public keys to authorize on the containers"
+  type        = list(string)
 }
