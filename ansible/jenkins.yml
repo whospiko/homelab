@@ -1,0 +1,60 @@
+---
+- name: Install and Configure Jenkins Controller
+  hosts: jenkins_controller
+  become: true
+  
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Install Java 17 and dependencies
+      apt:
+        name:
+          - fontconfig
+          - openjdk-17-jre
+          - gnupg
+          - curl
+        state: present
+
+    - name: Add Jenkins GPG key
+      shell: |
+        curl -fsSL https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key | tee /usr/share/keyrings/jenkins-keyring.asc > /dev/null
+      args:
+        creates: /usr/share/keyrings/jenkins-keyring.asc
+
+    - name: Add Jenkins repository
+      apt_repository:
+        repo: "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+        state: present
+        filename: jenkins
+
+    - name: Install Jenkins
+      apt:
+        name: jenkins
+        state: present
+        update_cache: yes
+
+    - name: Ensure Jenkins service is running and enabled
+      systemd:
+        name: jenkins
+        state: started
+        enabled: yes
+
+    - name: Wait for Jenkins to generate its initial configuration
+      wait_for:
+        path: /var/lib/jenkins/config.xml
+        state: present
+
+    - name: Enforce 0 Executors (Controller-Only Rule)
+      replace:
+        path: /var/lib/jenkins/config.xml
+        regexp: '<numExecutors>[0-9]+</numExecutors>'
+        replace: '<numExecutors>0</numExecutors>'
+      notify: Restart Jenkins
+
+  handlers:
+    - name: Restart Jenkins
+      systemd:
+        name: jenkins
+        state: restarted

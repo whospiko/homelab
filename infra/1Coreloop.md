@@ -198,3 +198,63 @@ ansible-playbook -i inventory.ini gitea.yml
 ```
 
 What to expect: You should see Ansible output showing TASK [Gathering Facts], TASK [Update apt cache...], and if everything succeeds, you'll see a green PLAY RECAP showing failed=0.
+
+## Complete the Gitea Web Setup
+
+The Gitea service is now running, but it needs its initial configuration.
+
+1. Open your laptop's web browser and go to: http://192.168.100.51:3000
+
+2. You will see the Gitea initial configuration page.
+
+3. Scroll down to the bottom. (You don't need to change any settings; it will automatically use SQLite and default paths).
+
+4. Important: Look for the section called "Administrator Account Settings".
+
+5. Click the arrow to expand it, and create your admin username, password, and email.
+
+6. Click "Install Gitea".
+
+7. You will be redirected to the login page. Log in with your new admin account!
+
+
+
+# Task 3: Configure the Jenkins Controller (Ansible)
+
+
+## Update the Ansible Inventory
+
+
+We need to tell Ansible about the new server.
+
+
+
+open your inventory file:
+
+```bash
+nano inventory.ini
+```
+Add the [jenkins_controller] group so it looks like this:
+
+```ini
+[forge]
+git-forge ansible_host=192.168.100.51
+
+[jenkins_controller]
+jenkins-controller ansible_host=192.168.100.52
+
+[all:vars]
+ansible_user=root
+ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+```
+
+## Write the Jenkins Playbook
+
+in ansible jenkins.yml
+
+## Run the Playbook
+
+```
+ansible-playbook -i inventory.ini jenkins.yml
+```
+What to expect: Ansible will take a minute or two to download and install Java and Jenkins. If successful, the bottom of the output should say failed=0.
