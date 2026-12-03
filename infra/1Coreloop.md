@@ -73,6 +73,128 @@ ping 192.168.100.53
 ssh root@192.168.100.51
 
 
+# Task 2: Configure the Git Forge (Ansible)
+
+## Create the Inventory File
+
+Ansible needs to know which servers to talk to. Create an inventory file:
+
+```bash
+nano inventory.ini
+```
+Paste this exactly:
+
+```ini
+[forge]
+git-forge ansible_host=192.168.100.51
+
+[all:vars]
+ansible_user=root
+ansible_ssh_common_args='-o StrictHostKeyChecking=no'
+
+```
+(Save and exit: Ctrl+O, Enter, Ctrl+X).
+
+## Write the Gitea Playbook
 
 
+This playbook will update the system, install prerequisites (Git, SQLite), download the Gitea binary, set up a dedicated git user, and configure a Systemd service so Gitea runs in the background.
 
+Create the playbook file:
+
+```bash
+nano gitea.yml
+```
+
+Paste this code:
+
+```yaml
+---
+- name: Install and Configure Gitea
+  hosts: forge
+  become: true
+  vars:
+    gitea_version: "1.22.1"
+    
+  tasks:
+    - name: Update apt cache and install prerequisites
+      apt:
+        name:
+          - git
+          - sqlite3
+          - curl
+          - wget
+        state: present
+        update_cache: yes
+
+    - name: Create git user
+      user:
+        name: git
+        shell: /bin/bash
+        create_home: yes
+        system: yes
+
+    - name: Download Gitea binary
+      get_url:
+        url: "https://dl.gitea.com/gitea/{{ gitea_version }}/gitea-{{ gitea_version }}-linux-amd64"
+        dest: /usr/local/bin/gitea
+        mode: '0755'
+        owner: root
+        group: root
+      # This prevents downloading it again if it already exists
+      args:
+        creates: /usr/local/bin/gitea
+
+    - name: Create required directories for Gitea
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: git
+        group: git
+        mode: '0750'
+      loop:
+        - /var/lib/gitea/custom
+        - /var/lib/gitea/data
+        - /var/lib/gitea/log
+        - /etc/gitea
+
+    - name: Create Gitea systemd service file
+      copy:
+        dest: /etc/systemd/system/gitea.service
+        content: |
+          [Unit]
+          Description=Gitea (Git with a cup of tea)
+          After=syslog.target
+          After=network.target
+
+          [Service]
+          RestartSec=2s
+          Type=simple
+          User=git
+          Group=git
+          WorkingDirectory=/var/lib/gitea/
+          ExecStart=/usr/local/bin/gitea web --config /etc/gitea/app.ini
+          Restart=always
+          Environment=USER=git HOME=/home/git GITEA_WORK_DIR=/var/lib/gitea
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd and start Gitea
+      systemd:
+        name: gitea
+        state: started
+        enabled: yes
+        daemon_reload: yes
+```
+
+## Run the Playbook
+
+
+Now, tell Ansible to execute the playbook:
+
+```bash
+ansible-playbook -i inventory.ini gitea.yml
+```
+
+What to expect: You should see Ansible output showing TASK [Gathering Facts], TASK [Update apt cache...], and if everything succeeds, you'll see a green PLAY RECAP showing failed=0.
