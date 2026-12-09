@@ -323,5 +323,15 @@ cat ~/.ssh/id_rsa
 
 6. Type exit twice to get back to your automation container.
 
+
+## Write the Agent Playbook
+
+
+Now, back in your automation container, create the playbook for the agent:
+
+agent.yml
+
+
+
 # Task 5: Connect the Core Loop
 

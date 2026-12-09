@@ -1,0 +1,83 @@
+---
+# PLAY 1: Get the SSH Key from the Controller
+- name: Fetch SSH Public Key from Jenkins Controller
+  hosts: jenkins_controller
+  become: true
+  
+  tasks:
+    - name: Read the jenkins user's public key
+      slurp:
+        src: /var/lib/jenkins/.ssh/id_rsa.pub
+      register: jenkins_pub_key_b64
+
+    - name: Save decoded key to a variable
+      set_fact:
+        jenkins_pub_key: "{{ jenkins_pub_key_b64.content | b64decode }}"
+
+# PLAY 2: Configure the Agent
+- name: Install Docker and Configure Jenkins Agent
+  hosts: jenkins_agent
+  become: true
+
+  tasks:
+    - name: Install prerequisites
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+          - git
+        state: present
+        update_cache: yes
+
+    - name: Create keyrings directory
+      file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+
+    - name: Add Docker GPG key
+      shell: |
+        curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      args:
+        creates: /etc/apt/keyrings/docker.gpg
+
+    - name: Add Docker repository
+      shell: |
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list
+
+    - name: Install Docker
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: yes
+
+    - name: Create jenkins user and add to docker group
+      user:
+        name: jenkins
+        shell: /bin/bash
+        groups: docker
+        append: yes
+        create_home: yes
+
+    - name: Create .ssh directory for jenkins
+      file:
+        path: /home/jenkins/.ssh
+        state: directory
+        owner: jenkins
+        group: jenkins
+        mode: '0700'
+
+    - name: Add Jenkins Controller Public Key to authorized_keys
+      copy:
+        # This pulls the key fetched in PLAY 1
+        content: "{{ hostvars[groups['jenkins_controller'][0]]['jenkins_pub_key'] }}"
+        dest: /home/jenkins/.ssh/authorized_keys
+        owner: jenkins
+        group: jenkins
+        mode: '0600'
