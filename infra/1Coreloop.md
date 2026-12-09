@@ -447,3 +447,155 @@ Once the agent is green, let's verify it can actually run Docker builds.
 
 # Task 5: Connect the Core Loop
 
+🦊 Step 1: Create the Repository in Gitea
+1. Open your browser and go to Gitea: http://192.168.100.51:3000
+
+2. Log in with the admin account you created earlier.
+
+3. Click the + icon in the top right and select New Repository.
+
+4. Repository Name: hello-devsecops
+
+5. Visibility: Keep it Public (for now, to make Jenkins connection easier).
+
+6. Check the box for Initialize Repository (with a README).
+
+7. Click Create Repository.
+
+
+🧩 Step 2: Install Required Jenkins Plugins
+.Jenkins needs to know how to talk to Gitea.
+
+1. Go to Jenkins: http://192.168.100.52:8080
+
+2. Click Manage Jenkins -> Plugins -> Available plugins.
+
+3. Search for Gitea and check the box. (Also search for Docker Pipeline and Docker to ensure they are installed, though they usually are by default).
+
+4. Click Install and restart Jenkins when prompted.
+
+🔑 Step 3: Add Gitea Credentials to Jenkins
+Jenkins needs permission to clone your private code (even if the repo is public, it's good practice to use credentials).
+
+1. Go to Gitea -> Click your Profile icon (top right) -> Settings -> Applications.
+
+2. Under Manage Access Tokens, click Generate New Token.
+
+3. Name it jenkins and give it all permissions (for lab purposes). Click Generate Token.
+
+4. Copy the token immediately.
+
+5. Go to Jenkins -> Manage Jenkins -> Credentials -> System -> Global credentials (unrestricted).
+
+6. Click + Add Credentials.
+
+  - Kind: Username with password
+
+  - Scope: Global
+
+  - Username: your_gitea_admin_username
+
+  - Password: paste_the_token_here
+
+  - ID: gitea-token
+
+  - Description: Gitea Access Token
+
+7. Click Create.
+
+📜 Step 4: Create the Jenkinsfile
+The Jenkinsfile is the code that tells Jenkins what to do.
+
+1. Go back to your browser and open the hello-devsecops repo in Gitea.
+
+2. Click New File (next to the file list).
+
+3. Name the file Jenkinsfile (no extension).
+
+4. Paste this code into the editor:
+
+```groovy
+pipeline {
+    // This tells Jenkins to ONLY run this on our new Docker agent
+    agent { label 'docker-linux' }
+
+    stages {
+        stage('Verify Environment') {
+            steps {
+                echo 'Hello from the DevSecOps Pipeline!'
+                sh 'whoami'
+                sh 'docker --version'
+            }
+        }
+        
+        stage('Test Docker Execution') {
+            steps {
+                echo 'Testing Docker capability on the agent...'
+                sh 'docker run --rm hello-world'
+            }
+        }
+    }
+    
+    post {
+        success {
+            echo 'Pipeline succeeded! The Core Loop is closed.'
+        }
+    }
+}
+```
+5. Click Commit Changes.
+
+🏗️ Step 5: Create the Jenkins Pipeline Job
+1. Go to Jenkins Dashboard -> Click New Item.
+
+2. Name: hello-devsecops-pipeline
+
+3. Select Multibranch Pipeline (this is a production best practice, as it will automatically detect branches and PRs).
+
+4. Click OK.
+
+5. Under Branch Sources, click Add source -> Git.
+
+6. Project Repository: http://192.168.100.51:3000/YOUR_GITEA_USERNAME/hello-devsecops.git
+
+7. Credentials: Select the gitea-token you created in Step 3.
+
+8. Scroll down to Scan Multibranch Pipeline Triggers and check Periodically if not otherwise run (set to 1 minute) — this is a backup in case webhooks fail.
+
+9. Click Save.
+
+Jenkins will immediately scan the repository, find the Jenkinsfile, and trigger the first build automatically!
+
+
+🪝 Step 6: Configure the Gitea Webhook (The Magic)
+Right now, Jenkins scans periodically. We want Jenkins to build the second you push code. We do this with a webhook.
+
+1. Go to Gitea -> your hello-devsecops repo -> Settings -> Webhooks.
+
+2. Click Add Webhook -> Gitea.
+
+3. Target URL: http://192.168.100.52:8080/gitea-webhook/post
+
+4. Click Add Webhook.
+
+
+🏁 Test the Core Loop
+Now, let's trigger the loop:
+
+1. In Gitea, click on your README.md file and click the Edit button (pencil icon).
+
+2. Add a line: Triggering the webhook!
+
+3. Click Commit Changes.
+
+What should happen now:
+
+1. Gitea sends a Webhook payload to Jenkins.
+
+2. Jenkins wakes up, sees a new commit, and queues a build.
+
+3. Because the Jenkinsfile says agent { label 'docker-linux' }, Jenkins sends the job to 192.168.100.53.
+
+4. The Agent pulls the code, runs docker --version, and runs docker run hello-world.
+
+5. Everything turns Blue/Green in Jenkins.

@@ -21,6 +21,7 @@
           - fontconfig
           - curl
           - gnupg
+          - git         # <--- ADD THIS LINE
         state: present
         update_cache: yes
 
