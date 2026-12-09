@@ -30,9 +30,9 @@
         state: present
         update_cache: yes
 
-    - name: Install Java 17 (Required for Jenkins Agent)
+    - name: Install Java 21 (Required for Jenkins Agent)
       apt:
-        name: openjdk-17-jre
+        name: openjdk-21-jre
         state: present
         update_cache: yes
 
