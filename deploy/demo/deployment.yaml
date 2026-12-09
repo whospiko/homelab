@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
       - name: web
-        image: image: 192.168.100.56:5000/hello-devsecops:4 # REPLACE X WITH BUILD ID
+        image: 192.168.100.56:5000/hello-devsecops:4 # REPLACE X WITH BUILD ID
         ports:
         - containerPort: 80
 ---
