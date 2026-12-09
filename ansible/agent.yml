@@ -30,9 +30,19 @@
         state: present
         update_cache: yes
 
-    - name: Install Java 21 (Required for Jenkins Agent)
+    - name: Add Adoptium (Eclipse Temurin) GPG key
+      shell: |
+        wget -qO - https://packages.adoptium.net/artifactory/api/gpg/key/public | gpg --dearmor -o /etc/apt/keyrings/adoptium.gpg
+      args:
+        creates: /etc/apt/keyrings/adoptium.gpg
+
+    - name: Add Adoptium repository
+      shell: |
+        echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb bookworm main" > /etc/apt/sources.list.d/adoptium.list
+
+    - name: Install Temurin 21 JRE (Java 21)
       apt:
-        name: openjdk-21-jre
+        name: temurin-21-jre
         state: present
         update_cache: yes
 
