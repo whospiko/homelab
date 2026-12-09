@@ -326,11 +326,123 @@ cat ~/.ssh/id_rsa
 
 ## Write the Agent Playbook
 
-
 Now, back in your automation container, create the playbook for the agent:
 
 agent.yml
 
+A Quick Verification Before Running
+
+```
+ssh root@192.168.100.52 "ls -la /var/lib/jenkins/.ssh/"
+```
+
+If you see id_rsa and id_rsa.pub in the output, you are good to go! (If you don't, you need to SSH into the controller, run su - jenkins -s /bin/bash, and run ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N "" first).
+
+
+## Run the Playbook
+Now execute the playbook:
+
+```bash
+ansible-playbook -i inventory.ini agent.yml
+```
+
+You should see Ansible run through both plays:
+
+It will hit the Controller, grab the key, and show ok for set_fact.
+
+It will move to the Agent, install Docker, and write the key.
+
+
+## Retrieve the Private Key from the Controller
+
+Go back to your automation container terminal and run these commands:
+
+1. SSH into the Controller:
+
+```bash
+ssh root@192.168.100.52
+```
+
+2. Switch to the jenkins user:
+
+```bash
+su - jenkins -s /bin/bash
+```
+
+3. Print the private key:
+
+```bash
+cat ~/.ssh/id_rsa
+```
+
+4. Copy the entire output. It must include the
+
+```text
+ -----BEGIN OPENSSH PRIVATE KEY----- line at the top and the -----END OPENSSH PRIVATE KEY----- line at the bottom.
+```
+
+5. Type exit twice to return to your automation container.
+
+## Add the Node in Jenkins UI
+
+Open your laptop's browser and go to http://192.168.100.52:8080.
+
+1. Click Manage Jenkins (on the left menu).
+
+2. Click Nodes.
+
+3. Click the + New Node button (or "New Item").
+
+4. Node name: docker-agent
+
+5. Select Permanent Agent and click Create.
+
+6. Fill in the configuration exactly like this:
+
+    - of executors: 2
+
+    - Remote root directory: /home/jenkins
+
+    - Labels: docker-linux
+
+    - Usage: Select Only build jobs with label expressions matching this node
+
+    - Launch method: Select Launch agents via SSH
+
+    - Host: 192.168.100.53
+
+    - Credentials: Click + Add -> Jenkins
+
+      - Kind: SSH Username with private key
+
+      - ID: jenkins-agent-ssh
+
+      - Username: jenkins
+
+      - Private Key: Select Enter directly, click the Add button that appears, and paste the private key you copied in Step 1.
+
+      - Click Add at the bottom of the credential popup.
+
+    - Host Key Verification Strategy: Select Non verifying verification strategy (since it's a local lab).
+
+7. Click Save at the bottom.
+
+## Watch it Connect
+You will be taken back to the Nodes page.
+
+- The docker-agent will have a red ❌ next to it, and a message saying "Agent is being launched".
+
+- Within 10 to 20 seconds, that red ❌ should turn into a green ✔️.
+
+## Test Docker on the Agent
+
+Once the agent is green, let's verify it can actually run Docker builds.
+
+1. Click on the docker-agent name.
+
+2. Click on System Information on the left menu.
+
+3. Scroll down to the environment variables. You should see DOCKER_HOST or similar if Docker is connected, but the best test is actually running a job.
 
 
 # Task 5: Connect the Core Loop
