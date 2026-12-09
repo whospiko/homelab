@@ -34,6 +34,7 @@
         name:
           - curl
           - docker.io
+          - jq
         state: present
         update_cache: yes
 
@@ -43,10 +44,42 @@
         state: started
         enabled: yes
 
-    - name: Install k3s (using Docker as container runtime)
-      shell: curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--docker" sh -
+    # --- THE MAGIC FIXES START HERE ---
+
+    - name: Create k3s containerd directory
+      file:
+        path: /var/lib/rancher/k3s/agent/etc/containerd
+        state: directory
+        mode: '0755'
+
+    - name: Apply containerd config to bypass OOM and AppArmor restrictions
+      copy:
+        dest: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+        content: |
+          {{ '{{ template "base" . }}' }}
+          [plugins."io.containerd.grpc.v1.cri"]
+            restrict_oom_score_adj = true
+            disable_apparmor = true
+
+    - name: Configure k3s insecure registry
+      copy:
+        dest: /etc/rancher/k3s/registries.yaml
+        content: |
+          mirrors:
+            "192.168.100.56:5000":
+              endpoint:
+                - "http://192.168.100.56:5000"
+
+    - name: Install k3s (Skip start so we can apply config first)
+      shell: curl -sfL https://get.k3s.io | INSTALL_K3S_SKIP_START=true INSTALL_K3S_EXEC="--docker" sh -
       args:
         creates: /usr/local/bin/k3s
+
+    - name: Start k3s service
+      systemd:
+        name: k3s
+        state: started
+        enabled: yes
 
     - name: Fetch kubeconfig
       fetch:
