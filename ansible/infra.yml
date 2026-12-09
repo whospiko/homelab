@@ -1,26 +1,53 @@
 ---
 - name: Configure Registry
-  hosts: registry
+  hosts: registry_group
   become: true
   tasks:
-    - name: Install Docker
-      shell: curl -fsSL https://get.docker.com | sh
+    - name: Install Docker via apt
+      apt:
+        name: docker.io
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker is running
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Check if registry container exists
+      command: docker inspect registry
+      register: registry_inspect
+      ignore_errors: yes
+      changed_when: false
+
     - name: Start Registry Container
-      shell: |
-        docker run -d -p 5000:5000 --restart=always --name registry registry:2
-      args:
-        creates: /var/lib/docker/containers
+      command: docker run -d -p 5000:5000 --restart=always --name registry registry:2
+      when: registry_inspect.rc != 0
 
 - name: Configure k3s Server
   hosts: k3s_cluster
   become: true
   tasks:
-    - name: Install prerequisites
-      apt: name=curl state=present update_cache=yes
-    - name: Install k3s
+    - name: Install prerequisites and Docker
+      apt:
+        name:
+          - curl
+          - docker.io
+        state: present
+        update_cache: yes
+
+    - name: Ensure Docker is running
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Install k3s (using Docker as container runtime)
       shell: curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--docker" sh -
       args:
         creates: /usr/local/bin/k3s
+
     - name: Fetch kubeconfig
       fetch:
         src: /etc/rancher/k3s/k3s.yaml
