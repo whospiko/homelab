@@ -225,3 +225,55 @@ resource "proxmox_virtual_environment_container" "k3s_server" {
 
   features { nesting = true }
 }
+
+# ---------------------------------------------------------
+# 6. Client VPS Simulation (CT 211)
+# ---------------------------------------------------------
+resource "proxmox_virtual_environment_container" "client_vps" {
+  description  = "Client VPS - Docker + Nginx Blue/Green"
+  node_name    = "pve1"
+  vm_id        = 211
+  unprivileged = true
+
+  initialization {
+    hostname = "client-vps"
+    ip_config {
+      ipv4 {
+        address = "192.168.100.61/24"
+        gateway = "192.168.100.1"
+      }
+    }
+    user_account {
+      keys = var.ssh_keys
+    }
+  }
+
+  network_interface {
+    name   = "eth0"
+    bridge = "vmbr0"
+  }
+
+  disk {
+    datastore_id = "local-lvm"
+    size         = 16
+  }
+
+  operating_system {
+    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
+    type             = "debian"
+  }
+
+  cpu {
+    cores = 1
+  }
+
+  memory {
+    dedicated = 2048
+    swap      = 512
+  }
+
+  # Required for Docker inside LXC
+  features {
+    nesting = true
+  }
+}
