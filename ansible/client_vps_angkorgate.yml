@@ -1,0 +1,262 @@
+---
+- name: Configure AngkorGate on Client VPS (Production Docker + Nginx Blue/Green)
+  hosts: client_vps
+  become: true
+
+  vars:
+    # Public key matching your Jenkins SSH credential (client-vps-ssh / jenkins-agent-ssh)
+    deploy_ssh_pubkey: "{{ lookup('file', '/root/.ssh/id_ed25519.pub') }}"
+
+    # Domain routing (use real domains in prod, or lab domains via /etc/hosts)
+    angkorgate_domain: "auth.lab.local"
+    angkorgate_scheme: "http" # Change to "https" once TLS (Certbot/Cloudflare) is enabled
+    angkorgate_hostname: "{{ angkorgate_scheme }}://{{ angkorgate_domain }}"
+    angkorgate_cookie_secure: "{{ 'true' if angkorgate_scheme == 'https' else 'false' }}"
+
+  tasks:
+    - name: Install base packages and Nginx
+      ansible.builtin.apt:
+        name:
+          - curl
+          - ca-certificates
+          - gnupg
+          - nginx
+          - sudo
+        state: present
+        update_cache: true
+
+    - name: Check if Docker is installed
+      ansible.builtin.command: which docker
+      register: docker_check
+      failed_when: false
+      changed_when: false
+
+    - name: Install Docker
+      ansible.builtin.shell: curl -fsSL https://get.docker.com | sh
+      when: docker_check.rc != 0
+
+    - name: Ensure Docker and Nginx are enabled and running
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - docker
+        - nginx
+
+    # --- Step 1: Private network, Postgres 16 & Redis 7 ---
+    - name: Create isolated Docker network for AngkorGate
+      ansible.builtin.shell: docker network inspect angkorgate-net >/dev/null 2>&1 || docker network create angkorgate-net
+      changed_when: false
+
+    - name: Run PostgreSQL 16 container (private to angkorgate-net)
+      no_log: true
+      ansible.builtin.shell: |
+        docker ps -a --format '{{ '{{.Names}}' }}' | grep -qx angkorgate-db || \
+        docker run -d \
+          --name angkorgate-db \
+          --network angkorgate-net \
+          --restart unless-stopped \
+          -e POSTGRES_USER=angkorgate \
+          -e POSTGRES_PASSWORD={{ vault_db_password }} \
+          -e POSTGRES_DB=angkorgate \
+          -v angkorgate_pgdata:/var/lib/postgresql/data \
+          postgres:16-alpine
+      changed_when: false
+
+    - name: Run Redis 7 container (private to angkorgate-net)
+      ansible.builtin.shell: |
+        docker ps -a --format '{{ '{{.Names}}' }}' | grep -qx angkorgate-redis || \
+        docker run -d \
+          --name angkorgate-redis \
+          --network angkorgate-net \
+          --restart unless-stopped \
+          -v angkorgate_redis:/data \
+          redis:7-alpine
+      changed_when: false
+
+    # --- Step 2 & 3: Environment file for start mode ---
+    - name: Create /etc/angkorgate directory
+      ansible.builtin.file:
+        path: /etc/angkorgate
+        state: directory
+        mode: "0750"
+
+    - name: Write AngkorGate production environment file
+      no_log: true
+      ansible.builtin.copy:
+        dest: /etc/angkorgate/angkorgate.env
+        mode: "0600"
+        content: |
+          DB_TYPE=postgres
+          DB_HOST=angkorgate-db
+          DB_PORT=5432
+          DB_USERNAME=angkorgate
+          DB_PASSWORD={{ vault_db_password }}
+          DB_NAME=angkorgate
+          REDIS_ENABLED=true
+          REDIS_HOST=angkorgate-redis
+          REDIS_PORT=6379
+          JWT_ACCESS_SECRET={{ vault_jwt_access_secret }}
+          JWT_REFRESH_SECRET={{ vault_jwt_refresh_secret }}
+          MFA_ENCRYPTION_KEY={{ vault_mfa_encryption_key }}
+          TRUST_PROXY=2
+          COOKIE_SECURE={{ angkorgate_cookie_secure }}
+
+    # --- Deploy user & sudoers (scoped for multi-app scripts) ---
+    - name: Create deploy user in docker group
+      ansible.builtin.user:
+        name: deploy
+        shell: /bin/bash
+        groups: docker
+        append: true
+        create_home: true
+
+    - name: Authorize SSH key for deploy user
+      ansible.posix.authorized_key:
+        user: deploy
+        key: "{{ deploy_ssh_pubkey }}"
+        state: present
+
+    - name: Allow deploy user to run AngkorGate and AngkorClinic deploy scripts
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/deploy
+        mode: "0440"
+        validate: "visudo -cf %s"
+        content: |
+          deploy ALL=(ALL) NOPASSWD: /usr/local/bin/deploy-angkorgate-bg.sh
+          deploy ALL=(ALL) NOPASSWD: /usr/local/bin/deploy-angkorclinic-bg.sh
+
+    # --- Step 4: Nginx Virtual Host (domain-based so angkorclinic can coexist) ---
+    - name: Initialize AngkorGate Nginx Blue/Green upstream (if missing)
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/angkorgate-upstream.conf
+        force: false
+        mode: "0644"
+        content: |
+          upstream angkorgate {
+              server 127.0.0.1:8081;
+          }
+      notify: Reload Nginx
+
+    - name: Configure Nginx reverse proxy for AngkorGate
+      ansible.builtin.copy:
+        dest: /etc/nginx/sites-available/angkorgate
+        mode: "0644"
+        content: |
+          server {
+              listen 80;
+              server_name {{ angkorgate_domain }};
+
+              location / {
+                  proxy_pass http://angkorgate;
+                  proxy_http_version 1.1;
+                  proxy_buffering off;
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+                  proxy_set_header X-Forwarded-Host $host;
+                  proxy_set_header Upgrade $http_upgrade;
+                  proxy_set_header Connection "upgrade";
+              }
+          }
+      notify: Reload Nginx
+
+    - name: Remove default Nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload Nginx
+
+    - name: Enable AngkorGate Nginx site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/angkorgate
+        dest: /etc/nginx/sites-enabled/angkorgate
+        state: link
+      notify: Reload Nginx
+
+    # --- Blue/Green Deploy Script ---
+    - name: Install AngkorGate Blue/Green deploy script
+      ansible.builtin.copy:
+        dest: /usr/local/bin/deploy-angkorgate-bg.sh
+        mode: "0755"
+        content: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+
+          IMAGE="${1:?Usage: $0 <image:tag>}"
+          UPSTREAM_CONF="/etc/nginx/conf.d/angkorgate-upstream.conf"
+          HOSTNAME_URL="{{ angkorgate_hostname }}"
+
+          # 1. Pick inactive slot (8081 = blue, 8082 = green)
+          if grep -q "127.0.0.1:8081" "$UPSTREAM_CONF"; then
+              NEW_COLOR="green"
+              NEW_PORT="8082"
+              OLD_COLOR="blue"
+          else
+              NEW_COLOR="blue"
+              NEW_PORT="8081"
+              OLD_COLOR="green"
+          fi
+
+          NEW_CONTAINER="angkorgate-${NEW_COLOR}"
+          OLD_CONTAINER="angkorgate-${OLD_COLOR}"
+
+          echo "==> Deploying ${IMAGE} to ${NEW_COLOR} (port ${NEW_PORT})..."
+
+          # 2. Pull image and start inactive slot with both persistent volumes
+          docker pull "$IMAGE"
+          docker rm -f "$NEW_CONTAINER" 2>/dev/null || true
+          docker run -d \
+              --name "$NEW_CONTAINER" \
+              --network angkorgate-net \
+              --restart unless-stopped \
+              --env-file /etc/angkorgate/angkorgate.env \
+              -p "127.0.0.1:${NEW_PORT}:8080" \
+              -v angkorgate_data:/data \
+              -v angkorgate_uploads:/app/angkorgate-core/uploads \
+              "$IMAGE" \
+              start --hostname="${HOSTNAME_URL}"
+
+          # 3. Wait for OIDC Discovery endpoint (allows time for TypeORM migrations on boot)
+          echo "==> Waiting for ${NEW_COLOR} readiness..."
+          HEALTHY=false
+          for i in $(seq 1 30); do
+              if curl -fsS "http://127.0.0.1:${NEW_PORT}/.well-known/openid-configuration" >/dev/null 2>&1; then
+                  HEALTHY=true
+                  break
+              fi
+              sleep 2
+          done
+
+          if [ "$HEALTHY" != "true" ]; then
+              echo "ERROR: ${NEW_COLOR} failed health check! Rolling back..."
+              docker logs --tail 50 "$NEW_CONTAINER" || true
+              docker rm -f "$NEW_CONTAINER" || true
+              exit 1
+          fi
+
+          # 4. Switch Nginx traffic
+          echo "==> Switching Nginx upstream to ${NEW_COLOR} (port ${NEW_PORT})..."
+          cat <<EOF > "$UPSTREAM_CONF"
+          upstream angkorgate {
+              server 127.0.0.1:${NEW_PORT};
+          }
+          EOF
+
+          nginx -t
+          systemctl reload nginx
+
+          # 5. Stop old slot and prune dangling images
+          echo "==> Removing old slot (${OLD_CONTAINER})..."
+          docker rm -f "$OLD_CONTAINER" 2>/dev/null || true
+          docker image prune -f >/dev/null 2>&1 || true
+
+          echo "==> Deployment complete. Active slot: ${NEW_COLOR}"
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
