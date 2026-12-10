@@ -38,13 +38,59 @@
         state: present
         update_cache: yes
 
-    - name: Ensure Docker is running
+    # --- RUNC OOM SCORE ADJ FIX (IDEMPOTENT) ---
+
+    - name: Create runc-noadj wrapper script
+      copy:
+        dest: /usr/local/bin/runc-noadj
+        mode: '0755'
+        content: |
+          #!/bin/sh
+          bundle=""
+          action=""
+          prev=""
+          for a in "$@"; do
+            if [ "$prev" = "--bundle" ] || [ "$prev" = "-b" ]; then
+              bundle="$a"
+            fi
+            case "$a" in
+              create|run|exec) action="$a" ;;
+            esac
+            prev="$a"
+          done
+          [ -z "$bundle" ] && bundle="$PWD"
+          cfg="$bundle/config.json"
+          if [ "$action" = "create" ] && [ -f "$cfg" ]; then
+            sed -i -E 's/"oomScoreAdj":-[0-9]+/"oomScoreAdj":0/g' "$cfg"
+          fi
+          exec /usr/sbin/runc.real "$@"
+
+    - name: Check if real runc backup already exists
+      stat:
+        path: /usr/sbin/runc.real
+      register: runc_real
+
+    - name: Backup real runc binary (only once)
+      command: mv /usr/sbin/runc /usr/sbin/runc.real
+      when: not runc_real.stat.exists
+
+    - name: Symlink /usr/sbin/runc to runc-noadj wrapper
+      file:
+        src: /usr/local/bin/runc-noadj
+        dest: /usr/sbin/runc
+        state: link
+        force: yes
+
+    - name: Ensure containerd and Docker are running
       systemd:
-        name: docker
+        name: "{{ item }}"
         state: started
         enabled: yes
+      loop:
+        - containerd
+        - docker
 
-    # --- THE MAGIC FIXES START HERE ---
+    # --- K3S CONFIG & INSTALL ---
 
     - name: Create k3s containerd directory
       file:
