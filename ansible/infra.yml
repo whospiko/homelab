@@ -22,8 +22,34 @@
       changed_when: false
 
     - name: Start Registry Container
-      command: docker run -d -p 5000:5000 --restart=always --name registry registry:2
+      command: >
+        docker run -d
+        -p 5000:5000
+        --restart=always
+        --name registry
+        -e REGISTRY_STORAGE_DELETE_ENABLED=true
+        registry:2
       when: registry_inspect.rc != 0
+
+    - name: Check if registry UI container exists
+      command: docker inspect registry-ui
+      register: registry_ui_inspect
+      ignore_errors: yes
+      changed_when: false
+
+    - name: Start Registry UI Container
+      command: >
+        docker run -d
+        -p 8080:80
+        --restart=always
+        --name registry-ui
+        -e SINGLE_REGISTRY=true
+        -e REGISTRY_TITLE="Homelab Docker Registry"
+        -e DELETE_IMAGES=true
+        -e SHOW_CONTENT_DIGEST=true
+        -e NGINX_PROXY_PASS_URL=http://192.168.100.56:5000
+        joxit/docker-registry-ui:main
+      when: registry_ui_inspect.rc != 0
 
 - name: Configure k3s Server
   hosts: k3s_cluster
