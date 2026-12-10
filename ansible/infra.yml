@@ -61,6 +61,12 @@
             restrict_oom_score_adj = true
             disable_apparmor = true
 
+    - name: Ensure k3s config directory exists
+      file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: '0755'
+
     - name: Configure k3s insecure registry
       copy:
         dest: /etc/rancher/k3s/registries.yaml
