@@ -1,48 +1,4 @@
 # ---------------------------------------------------------
-# 1. Gitea / Git Forge (CT 202)
-# ---------------------------------------------------------
-resource "proxmox_virtual_environment_container" "git_forge" {
-  description  = "Gitea Git Forge"
-  node_name    = "pve1"
-  vm_id        = 202
-  unprivileged = true
-
-  initialization {
-    hostname = "git-forge"
-    ip_config {
-      ipv4 {
-        address = "192.168.100.51/24"
-        gateway = "192.168.100.1"
-      }
-    }
-    user_account {
-      keys = var.ssh_keys
-    }
-  }
-
-  network_interface {
-    name   = "eth0"
-    bridge = "vmbr0"
-  }
-
-  disk {
-    datastore_id = "local-lvm"
-    size         = 16
-  }
-
-  operating_system {
-    template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
-    type             = "debian"
-  }
-
-  cpu { cores = 2 }
-  memory {
-    dedicated = 2048
-    swap      = 512
-  }
-}
-
-# ---------------------------------------------------------
 # 2. Jenkins Controller (CT 203)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "jenkins_controller" {
@@ -115,7 +71,7 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
 
   disk {
     datastore_id = "local-lvm"
-    size         = 24 # Larger disk for Docker images
+    size         = 40 # Upgraded from 24 GB (+16 GB from Git Forge)
   }
 
   operating_system {
@@ -123,10 +79,10 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
     type             = "debian"
   }
 
-  cpu { cores = 2 }
+  cpu { cores = 4 } # Upgraded from 2 cores (+2 from Git Forge)
   memory {
-    dedicated = 2048
-    swap      = 512
+    dedicated = 4096 # Upgraded from 2048 MB (+2048 MB from Git Forge)
+    swap      = 1024 # Upgraded from 512 MB (+512 MB from Git Forge)
   }
 
   # CRUCIAL FOR DOCKER INSIDE LXC:
