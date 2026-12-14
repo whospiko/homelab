@@ -82,7 +82,7 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
   cpu { cores = 4 } # Upgraded from 2 cores (+2 from Git Forge)
   memory {
     dedicated = 4096 # Upgraded from 2048 MB (+2048 MB from Git Forge)
-    swap      = 1024 # Upgraded from 512 MB (+512 MB from Git Forge)
+    swap      = 2048 # Upgraded from 512 MB (+512 MB from Git Forge)
   }
 
   # CRUCIAL FOR DOCKER INSIDE LXC:
