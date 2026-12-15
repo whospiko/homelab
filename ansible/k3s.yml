@@ -54,22 +54,10 @@
 
     # --- K3S CONFIG & INSTALL (EMBEDDED CONTAINERD) ---
 
-    - name: Create k3s containerd directory
+    - name: Remove custom containerd v3 template (k3s auto-configures UserNS LXC defaults)
       file:
-        path: /var/lib/rancher/k3s/agent/etc/containerd
-        state: directory
-        mode: '0755'
-
-    - name: Apply containerd v3 config to bypass OOM and AppArmor restrictions
-      copy:
-        dest: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
-        mode: '0644'
-        content: |
-          {{ '{{ template "base" . }}' }}
-
-          [plugins."io.containerd.cri.v1.runtime"]
-            disable_apparmor = true
-            restrict_oom_score_adj = true
+        path: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+        state: absent
       notify: Restart k3s
 
     - name: Ensure k3s config directory exists
