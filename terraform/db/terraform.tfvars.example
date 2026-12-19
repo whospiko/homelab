@@ -1,0 +1,13 @@
+ssh_keys = [
+  "ssh-ed25519 AAAA... your-first-laptop-key ... user@laptop1",
+  "ssh-ed25519 AAAA... your-second-laptop-key ... user@laptop2"
+]
+
+proxmox_api_token = "terraform-prov@pve!terraform_id=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# Optional overrides:
+# db_node_vm_id     = 220
+# db_node_ip        = "192.168.100.70/24"
+# db_node_cores     = 4
+# db_node_memory_mb = 8192
+# db_node_disk_gb   = 64
