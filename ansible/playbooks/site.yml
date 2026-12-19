@@ -1,0 +1,9 @@
+---
+- name: Configure Jenkins platform (controller + agent)
+  ansible.builtin.import_playbook: jenkins.yml
+
+- name: Configure k3s-apps cluster and Headlamp Web UI
+  ansible.builtin.import_playbook: k3s-apps.yml
+
+- name: Configure k3s-db cluster, KubeBlocks, and Web UIs
+  ansible.builtin.import_playbook: k3s-db.yml

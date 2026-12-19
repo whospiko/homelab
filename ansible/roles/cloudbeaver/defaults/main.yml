@@ -1,0 +1,7 @@
+---
+cloudbeaver_namespace: cloudbeaver
+cloudbeaver_image: dbeaver/cloudbeaver:latest
+cloudbeaver_node_port: 30088
+cloudbeaver_storage_size: 2Gi
+cloudbeaver_uid: 8978
+cloudbeaver_kubeconfig: /etc/rancher/k3s/k3s.yaml

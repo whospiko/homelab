@@ -1,0 +1,71 @@
+---
+- name: Install Gitea prerequisites
+  ansible.builtin.apt:
+    name:
+      - git
+      - sqlite3
+      - curl
+      - wget
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
+
+- name: Create git system user
+  ansible.builtin.user:
+    name: git
+    shell: /bin/bash
+    create_home: true
+    system: true
+
+- name: Download Gitea binary
+  ansible.builtin.get_url:
+    url: "https://dl.gitea.com/gitea/{{ gitea_version }}/gitea-{{ gitea_version }}-linux-amd64"
+    dest: /usr/local/bin/gitea
+    mode: "0755"
+    owner: root
+    group: root
+  notify: Restart Gitea
+
+- name: Create required Gitea directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: git
+    group: git
+    mode: "0750"
+  loop:
+    - /var/lib/gitea/custom
+    - /var/lib/gitea/data
+    - /var/lib/gitea/log
+    - /etc/gitea
+
+- name: Configure Gitea systemd unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/gitea.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Gitea (Git with a cup of tea)
+      After=syslog.target
+      After=network.target
+
+      [Service]
+      RestartSec=2s
+      Type=simple
+      User=git
+      Group=git
+      WorkingDirectory=/var/lib/gitea/
+      ExecStart=/usr/local/bin/gitea web --config /etc/gitea/app.ini
+      Restart=always
+      Environment=USER=git HOME=/home/git GITEA_WORK_DIR=/var/lib/gitea
+
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart Gitea
+
+- name: Enable and start Gitea service
+  ansible.builtin.systemd:
+    name: gitea
+    state: started
+    enabled: true
+    daemon_reload: true

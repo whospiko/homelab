@@ -1,0 +1,56 @@
+---
+- name: Install Java prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - wget
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
+
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Download Adoptium GPG key
+  ansible.builtin.get_url:
+    url: https://packages.adoptium.net/artifactory/api/gpg/key/public
+    dest: /tmp/adoptium.asc
+    mode: "0644"
+
+- name: Dearmor Adoptium GPG key
+  ansible.builtin.command:
+    cmd: gpg --dearmor --yes -o /etc/apt/keyrings/adoptium.gpg /tmp/adoptium.asc
+    creates: /etc/apt/keyrings/adoptium.gpg
+
+- name: Ensure Adoptium GPG key permissions
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/adoptium.gpg
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Adoptium APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb {{ debian_codename }} main"
+    filename: adoptium
+    state: present
+    update_cache: true
+
+- name: Install {{ java_package }}
+  ansible.builtin.apt:
+    name: "{{ java_package }}"
+    state: present
+
+- name: Verify Java installation
+  ansible.builtin.command: java -version
+  register: java_version_check
+  changed_when: false
+
+- name: Display installed Java version
+  ansible.builtin.debug:
+    var: java_version_check.stderr

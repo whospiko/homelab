@@ -1,0 +1,4 @@
+---
+# Common defaults shared across all homelab hosts
+debian_codename: bookworm
+apt_cache_valid_time: 3600

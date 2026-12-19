@@ -1,0 +1,6 @@
+---
+k3s_install_helm: true
+k3s_kubeconfig_remote: /etc/rancher/k3s/k3s.yaml
+k3s_local_kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/k3s.yaml"
+k3s_api_host: "{{ ansible_host | default(ansible_default_ipv4.address) }}"
+apt_cache_valid_time: 3600

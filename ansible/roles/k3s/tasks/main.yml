@@ -1,0 +1,131 @@
+---
+- name: Install k3s prerequisites
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - iptables
+      - jq
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
+
+# --- LXC unprivileged Debian 12 compatibility workarounds ---
+
+- name: Persist /dev/kmsg symlink via systemd-tmpfiles
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/kmsg.conf
+    mode: "0644"
+    content: |
+      L /dev/kmsg - - - - /dev/console
+  register: kmsg_tmpfiles
+
+- name: Apply /dev/kmsg tmpfiles rule immediately
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/kmsg.conf
+  when: kmsg_tmpfiles.changed
+  changed_when: true
+
+- name: Ensure k3s systemd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/k3s.service.d
+    state: directory
+    mode: "0755"
+
+- name: Configure k3s systemd drop-in for LXC mount propagation
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/k3s.service.d/lxc.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStartPre=-/bin/sh -c '[ -e /dev/kmsg ] || ln -sf /dev/console /dev/kmsg'
+      ExecStartPre=/bin/mount --make-rshared /
+  notify: Restart k3s
+
+# --- k3s configuration & installation ---
+
+- name: Remove legacy containerd v3 template (k3s auto-configures UserNS LXC defaults)
+  ansible.builtin.file:
+    path: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+    state: absent
+  notify: Restart k3s
+
+- name: Ensure k3s config directory exists
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: "0755"
+
+- name: Configure k3s server options for LXC
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/config.yaml
+    mode: "0644"
+    content: |
+      write-kubeconfig-mode: "0644"
+      tls-san:
+        - "{{ k3s_api_host }}"
+      kubelet-arg:
+        - "fail-swap-on=false"
+      kube-proxy-arg:
+        - "conntrack-max-per-core=0"
+  notify: Restart k3s
+
+- name: Install k3s (skip start so config and LXC drop-in apply first)
+  ansible.builtin.shell: curl -sfL https://get.k3s.io | INSTALL_K3S_SKIP_START=true sh -
+  args:
+    creates: /usr/local/bin/k3s
+
+- name: Enable and start k3s service
+  ansible.builtin.systemd:
+    name: k3s
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Flush handlers before checking cluster readiness
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for k3s node to become Ready
+  ansible.builtin.command: >
+    /usr/local/bin/k3s kubectl get nodes
+    -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status}'
+  register: k3s_node_ready
+  until: k3s_node_ready.stdout == "True"
+  retries: 24
+  delay: 5
+  changed_when: false
+
+- name: Ensure /root/.kube directory exists
+  ansible.builtin.file:
+    path: /root/.kube
+    state: directory
+    mode: "0700"
+
+- name: Link k3s kubeconfig to /root/.kube/config
+  ansible.builtin.file:
+    src: "{{ k3s_kubeconfig_remote }}"
+    dest: /root/.kube/config
+    state: link
+    force: true
+
+- name: Install Helm v3
+  ansible.builtin.shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+  args:
+    creates: /usr/local/bin/helm
+  when: k3s_install_helm | bool
+
+- name: Fetch kubeconfig to control node
+  ansible.builtin.fetch:
+    src: "{{ k3s_kubeconfig_remote }}"
+    dest: "{{ k3s_local_kubeconfig_path }}"
+    flat: true
+  tags: [kubeconfig]
+
+- name: Point local kubeconfig server address to node IP
+  delegate_to: localhost
+  become: false
+  ansible.builtin.replace:
+    path: "{{ k3s_local_kubeconfig_path }}"
+    regexp: 'https://127\.0\.0\.1:6443'
+    replace: "https://{{ k3s_api_host }}:6443"
+  tags: [kubeconfig]

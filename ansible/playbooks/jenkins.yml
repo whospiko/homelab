@@ -1,0 +1,38 @@
+---
+- name: Install and configure Jenkins Controller
+  hosts: jenkins_controller
+  become: true
+  roles:
+    - role: java
+      vars:
+        java_package: temurin-21-jdk
+      tags: [java]
+    - role: jenkins_controller
+      tags: [jenkins, controller]
+
+  post_tasks:
+    - name: Read Jenkins controller SSH public key (if generated)
+      ansible.builtin.slurp:
+        src: /var/lib/jenkins/.ssh/id_rsa.pub
+      register: jenkins_pub_key_b64
+      failed_when: false
+      tags: [agent, ssh]
+
+    - name: Store decoded controller SSH public key
+      ansible.builtin.set_fact:
+        jenkins_pub_key: "{{ jenkins_pub_key_b64.content | b64decode }}"
+      when: jenkins_pub_key_b64.content is defined
+      tags: [agent, ssh]
+
+- name: Install Docker and configure Jenkins Agent
+  hosts: jenkins_agent
+  become: true
+  roles:
+    - role: java
+      vars:
+        java_package: temurin-21-jre
+      tags: [java]
+    - role: jenkins_agent
+      vars:
+        jenkins_agent_ssh_pub_key: "{{ hostvars[groups['jenkins_controller'][0]]['jenkins_pub_key'] | default('') }}"
+      tags: [jenkins, agent, docker]

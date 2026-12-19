@@ -1,0 +1,5 @@
+---
+jenkins_http_port: 8080
+jenkins_executors: 0
+jenkins_gpg_url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+apt_cache_valid_time: 3600

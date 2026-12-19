@@ -1,0 +1,64 @@
+---
+- name: Install Jenkins prerequisites
+  ansible.builtin.apt:
+    name:
+      - fontconfig
+      - git
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: true
+    cache_valid_time: "{{ apt_cache_valid_time }}"
+
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Download Jenkins GPG key
+  ansible.builtin.get_url:
+    url: "{{ jenkins_gpg_url }}"
+    dest: /etc/apt/keyrings/jenkins-keyring.asc
+    mode: "0644"
+
+- name: Add Jenkins APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
+    filename: jenkins
+    state: present
+    update_cache: true
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+
+- name: Enable and start Jenkins service
+  ansible.builtin.systemd:
+    name: jenkins
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Wait for Jenkins HTTP port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ jenkins_http_port }}"
+    state: started
+    delay: 10
+    timeout: 300
+
+- name: Wait for Jenkins config.xml
+  ansible.builtin.wait_for:
+    path: /var/lib/jenkins/config.xml
+    state: present
+    timeout: 120
+
+- name: Enforce controller executor count
+  ansible.builtin.replace:
+    path: /var/lib/jenkins/config.xml
+    regexp: '<numExecutors>[0-9]+</numExecutors>'
+    replace: "<numExecutors>{{ jenkins_executors }}</numExecutors>"
+  notify: Restart Jenkins

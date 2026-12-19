@@ -1,0 +1,3 @@
+---
+gitea_version: "1.22.1"
+apt_cache_valid_time: 3600

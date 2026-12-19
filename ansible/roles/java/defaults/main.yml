@@ -1,0 +1,4 @@
+---
+java_package: temurin-21-jdk
+debian_codename: bookworm
+apt_cache_valid_time: 3600

@@ -1,0 +1,3 @@
+---
+k3s_local_kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/k3s.yaml"
+headlamp_node_port: 30080

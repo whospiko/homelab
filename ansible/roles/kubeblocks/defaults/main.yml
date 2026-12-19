@@ -1,0 +1,9 @@
+---
+kubeblocks_version: "1.0.2"
+kubeblocks_namespace: kb-system
+kubeblocks_snapshot_crds_version: v8.2.0
+kubeblocks_kubeconfig: /etc/rancher/k3s/k3s.yaml
+kubeblocks_addons:
+  - postgresql
+  - mysql
+  - redis

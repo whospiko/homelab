@@ -1,0 +1,54 @@
+---
+- name: Add Headlamp Helm repository
+  ansible.builtin.command: /usr/local/bin/helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/ --force-update
+  changed_when: false
+
+- name: Update Headlamp Helm repository
+  ansible.builtin.command: /usr/local/bin/helm repo update headlamp
+  changed_when: false
+
+- name: Install or upgrade Headlamp Web UI
+  ansible.builtin.command: >
+    /usr/local/bin/helm upgrade --install headlamp headlamp/headlamp
+    --namespace {{ headlamp_namespace }}
+    --create-namespace
+    --set service.type=NodePort
+    --set service.nodePort={{ headlamp_node_port }}
+    --wait
+    --timeout 5m
+  environment:
+    KUBECONFIG: "{{ headlamp_kubeconfig }}"
+  changed_when: true
+
+- name: Ensure Headlamp admin ServiceAccount and ClusterRoleBinding exist
+  ansible.builtin.command: /usr/local/bin/k3s kubectl apply -f -
+  args:
+    stdin: |
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: {{ headlamp_service_account }}
+        namespace: {{ headlamp_namespace }}
+      ---
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: {{ headlamp_service_account }}
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: ClusterRole
+        name: cluster-admin
+      subjects:
+        - kind: ServiceAccount
+          name: {{ headlamp_service_account }}
+          namespace: {{ headlamp_namespace }}
+  environment:
+    KUBECONFIG: "{{ headlamp_kubeconfig }}"
+  register: headlamp_rbac
+  changed_when: "'created' in headlamp_rbac.stdout or 'configured' in headlamp_rbac.stdout"
+
+- name: Display Headlamp Web UI access details
+  ansible.builtin.debug:
+    msg:
+      - "Headlamp Web UI: http://{{ ansible_host | default(inventory_hostname) }}:{{ headlamp_node_port }}"
+      - "Get login token: kubectl create token {{ headlamp_service_account }} -n {{ headlamp_namespace }} --duration=24h"

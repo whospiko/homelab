@@ -1,0 +1,13 @@
+---
+- name: Configure k3s-db node, KubeBlocks, Headlamp, and CloudBeaver
+  hosts: k3s_db
+  become: true
+  roles:
+    - role: k3s
+      tags: [k3s]
+    - role: kubeblocks
+      tags: [kubeblocks, db]
+    - role: headlamp
+      tags: [headlamp, ui]
+    - role: cloudbeaver
+      tags: [cloudbeaver, ui]

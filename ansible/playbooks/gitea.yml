@@ -1,0 +1,7 @@
+---
+- name: Install and configure Gitea
+  hosts: forge
+  become: true
+  roles:
+    - role: gitea
+      tags: [gitea]

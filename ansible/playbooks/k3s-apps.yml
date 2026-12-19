@@ -1,0 +1,9 @@
+---
+- name: Configure k3s-apps node and Headlamp Web UI
+  hosts: k3s_apps
+  become: true
+  roles:
+    - role: k3s
+      tags: [k3s]
+    - role: headlamp
+      tags: [headlamp, ui]

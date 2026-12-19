@@ -1,0 +1,16 @@
+---
+k3s_local_kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/k3s-db.yaml"
+
+kubeblocks_version: "1.0.2"
+kubeblocks_namespace: "kb-system"
+kubeblocks_snapshot_crds_version: "v8.2.0"
+kubeblocks_addons:
+  - postgresql
+  - mysql
+  - redis
+
+headlamp_node_port: 30080
+
+cloudbeaver_namespace: "cloudbeaver"
+cloudbeaver_node_port: 30088
+cloudbeaver_storage_size: "2Gi"

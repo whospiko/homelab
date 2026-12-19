@@ -1,0 +1,5 @@
+---
+headlamp_namespace: headlamp
+headlamp_node_port: 30080
+headlamp_service_account: headlamp-admin
+headlamp_kubeconfig: /etc/rancher/k3s/k3s.yaml

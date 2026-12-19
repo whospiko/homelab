@@ -1,0 +1,66 @@
+---
+- name: Install KubeBlocks CLI (kbcli)
+  ansible.builtin.shell: curl -fsSL https://kubeblocks.io/installer/install_cli.sh | bash
+  args:
+    creates: /usr/local/bin/kbcli
+
+- name: Apply CSI VolumeSnapshot CRDs (required by KubeBlocks dataprotection on k3s)
+  ansible.builtin.command: >
+    /usr/local/bin/k3s kubectl apply --server-side --force-conflicts
+    -f https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/{{ kubeblocks_snapshot_crds_version }}/client/config/crd/{{ item }}
+  environment:
+    KUBECONFIG: "{{ kubeblocks_kubeconfig }}"
+  loop:
+    - snapshot.storage.k8s.io_volumesnapshotclasses.yaml
+    - snapshot.storage.k8s.io_volumesnapshots.yaml
+    - snapshot.storage.k8s.io_volumesnapshotcontents.yaml
+  register: snapshot_crds_result
+  changed_when: "'created' in snapshot_crds_result.stdout or 'configured' in snapshot_crds_result.stdout"
+
+- name: Apply KubeBlocks CRDs (server-side apply)
+  ansible.builtin.command: >
+    /usr/local/bin/k3s kubectl apply --server-side --force-conflicts
+    -f https://github.com/apecloud/kubeblocks/releases/download/v{{ kubeblocks_version }}/kubeblocks_crds.yaml
+  environment:
+    KUBECONFIG: "{{ kubeblocks_kubeconfig }}"
+  register: kb_crds_result
+  changed_when: "'created' in kb_crds_result.stdout or 'configured' in kb_crds_result.stdout"
+
+- name: Add KubeBlocks Helm repository
+  ansible.builtin.command: /usr/local/bin/helm repo add kubeblocks https://apecloud.github.io/helm-charts --force-update
+  changed_when: false
+
+- name: Update KubeBlocks Helm repository
+  ansible.builtin.command: /usr/local/bin/helm repo update kubeblocks
+  changed_when: false
+
+- name: Install or upgrade KubeBlocks control plane
+  ansible.builtin.command: >
+    /usr/local/bin/helm upgrade --install kubeblocks kubeblocks/kubeblocks
+    --namespace {{ kubeblocks_namespace }}
+    --create-namespace
+    --version {{ kubeblocks_version }}
+    --wait
+    --timeout 10m
+  environment:
+    KUBECONFIG: "{{ kubeblocks_kubeconfig }}"
+  changed_when: true
+
+- name: Install or upgrade KubeBlocks database addons
+  ansible.builtin.command: >
+    /usr/local/bin/helm upgrade --install kb-addon-{{ item }} kubeblocks/{{ item }}
+    --namespace {{ kubeblocks_namespace }}
+    --wait
+    --timeout 5m
+  environment:
+    KUBECONFIG: "{{ kubeblocks_kubeconfig }}"
+  loop: "{{ kubeblocks_addons }}"
+  changed_when: true
+
+- name: Wait for all KubeBlocks deployments to be available
+  ansible.builtin.command: >
+    /usr/local/bin/k3s kubectl wait --for=condition=Available deployment --all
+    -n {{ kubeblocks_namespace }} --timeout=300s
+  environment:
+    KUBECONFIG: "{{ kubeblocks_kubeconfig }}"
+  changed_when: false
