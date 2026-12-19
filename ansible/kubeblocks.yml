@@ -6,6 +6,7 @@
   vars:
     kubeblocks_version: "1.0.2"
     kubeblocks_namespace: "kb-system"
+    snapshot_crds_version: "v8.2.0"
     kubeblocks_addons:
       - postgresql
       - mysql
@@ -149,6 +150,19 @@
     # ---------------------------------------------------------
     # 4. Deploy KubeBlocks CRDs, Operator & Database Addons
     # ---------------------------------------------------------
+    - name: Apply CSI VolumeSnapshot CRDs (required by KubeBlocks dataprotection on k3s)
+      command: >
+        /usr/local/bin/k3s kubectl apply --server-side --force-conflicts
+        -f https://raw.githubusercontent.com/kubernetes-csi/external-snapshotter/{{ snapshot_crds_version }}/client/config/crd/{{ item }}
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      loop:
+        - snapshot.storage.k8s.io_volumesnapshotclasses.yaml
+        - snapshot.storage.k8s.io_volumesnapshots.yaml
+        - snapshot.storage.k8s.io_volumesnapshotcontents.yaml
+      register: snapshot_crds_result
+      changed_when: "'created' in snapshot_crds_result.stdout or 'configured' in snapshot_crds_result.stdout"
+
     - name: Apply KubeBlocks CRDs (server-side apply)
       command: >
         /usr/local/bin/k3s kubectl apply --server-side --force-conflicts
