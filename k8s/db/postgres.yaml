@@ -13,6 +13,18 @@ spec:
   terminationPolicy: Delete
   clusterDef: postgresql
   topology: replication
+  services:
+    - name: postgresql-lan
+      serviceName: pg-main-lan
+      componentSelector: postgresql
+      roleSelector: primary
+      spec:
+        type: LoadBalancer
+        ports:
+          - name: tcp-postgresql
+            port: 5432
+            targetPort: tcp-postgresql
+            protocol: TCP
   componentSpecs:
     - name: postgresql
       # Check installed versions with: kubectl get componentversions | grep postgres
