@@ -60,5 +60,5 @@ variable "db_node_swap_mb" {
 variable "db_node_disk_gb" {
   description = "Root/storage disk size (GB) for k3s local-path PVs and container images"
   type        = number
-  default     = 64
+  default     = 32
 }
