@@ -42,7 +42,7 @@ variable "network_gateway" {
 variable "db_node_cores" {
   description = "CPU cores allocated to the KubeBlocks database node"
   type        = number
-  default     = 4
+  default     = 2
 }
 
 variable "db_node_memory_mb" {
