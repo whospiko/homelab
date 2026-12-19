@@ -1,7 +1,12 @@
 ---
-- name: Configure k3s Server
-  hosts: k3s_cluster
+- name: Configure k3s Apps Node
+  hosts: k3s_apps
   become: true
+
+  vars:
+    headlamp_namespace: "headlamp"
+    headlamp_node_port: 30080
+    local_kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/k3s.yaml"
 
   handlers:
     - name: Restart k3s
@@ -103,25 +108,91 @@
       delay: 5
       changed_when: false
 
+    - name: Ensure /root/.kube directory exists on k3s-apps
+      file:
+        path: /root/.kube
+        state: directory
+        mode: '0700'
+
+    - name: Link /etc/rancher/k3s/k3s.yaml to /root/.kube/config for Helm and kubectl
+      file:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: /root/.kube/config
+        state: link
+        force: yes
+
+    # --- INSTALL HELM & HEADLAMP WEB UI ---
+
+    - name: Install Helm v3
+      shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    - name: Add Headlamp Helm repository
+      command: /usr/local/bin/helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/ --force-update
+      changed_when: false
+
+    - name: Update Headlamp Helm repository
+      command: /usr/local/bin/helm repo update headlamp
+      changed_when: false
+
+    - name: Install or upgrade Headlamp Web UI
+      command: >
+        /usr/local/bin/helm upgrade --install headlamp headlamp/headlamp
+        --namespace {{ headlamp_namespace }}
+        --create-namespace
+        --set service.type=NodePort
+        --set service.nodePort={{ headlamp_node_port }}
+        --wait
+        --timeout 5m
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Create Headlamp admin ServiceAccount and ClusterRoleBinding
+      command: /usr/local/bin/k3s kubectl apply -f -
+      args:
+        stdin: |
+          apiVersion: v1
+          kind: ServiceAccount
+          metadata:
+            name: headlamp-admin
+            namespace: {{ headlamp_namespace }}
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata:
+            name: headlamp-admin
+          roleRef:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: cluster-admin
+          subjects:
+            - kind: ServiceAccount
+              name: headlamp-admin
+              namespace: {{ headlamp_namespace }}
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      register: headlamp_rbac
+      changed_when: "'created' in headlamp_rbac.stdout or 'configured' in headlamp_rbac.stdout"
+
+    # --- EXPORT KUBECONFIG ---
+
     - name: Fetch kubeconfig to local ~/.kube/k3s.yaml
       fetch:
         src: /etc/rancher/k3s/k3s.yaml
-        dest: "{{ lookup('env', 'HOME') }}/.kube/k3s.yaml"
+        dest: "{{ local_kubeconfig_path }}"
         flat: yes
 
-    - name: Point local kubeconfig server address to k3s-server IP
+    - name: Point local kubeconfig server address to k3s-apps IP
       delegate_to: localhost
       become: false
       replace:
-        path: "{{ lookup('env', 'HOME') }}/.kube/k3s.yaml"
+        path: "{{ local_kubeconfig_path }}"
         regexp: 'https://127\.0\.0\.1:6443'
         replace: "https://{{ ansible_host | default(inventory_hostname) }}:6443"
 
-
-    - name: Point local kubeconfig server address to k3s-server IP
-      delegate_to: localhost
-      become: false
-      replace:
-        path: "{{ lookup('env', 'HOME') }}/.kube/k3s.yaml"
-        regexp: 'https://127\.0\.0\.1:6443'
-        replace: "https://{{ ansible_host | default(inventory_hostname) }}:6443"
+    - name: Display Headlamp Web UI endpoint
+      debug:
+        msg:
+          - "Headlamp Web UI (k3s-apps): http://{{ ansible_host }}:{{ headlamp_node_port }}"
+          - "Get Headlamp login token: kubectl create token headlamp-admin -n {{ headlamp_namespace }} --duration=24h"

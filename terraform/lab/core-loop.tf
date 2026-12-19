@@ -92,16 +92,21 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
 }
 
 # ---------------------------------------------------------
-# 3. k3s Server (CT 210)
+# 3. k3s Apps (CT 210)
 # ---------------------------------------------------------
-resource "proxmox_virtual_environment_container" "k3s_server" {
-  description  = "k3s Server Node"
+moved {
+  from = proxmox_virtual_environment_container.k3s_server
+  to   = proxmox_virtual_environment_container.k3s_apps
+}
+
+resource "proxmox_virtual_environment_container" "k3s_apps" {
+  description  = "k3s Apps Node"
   node_name    = "pve1"
   vm_id        = 210
   unprivileged = true
 
   initialization {
-    hostname = "k3s-server"
+    hostname = "k3s-apps"
     ip_config {
       ipv4 {
         address = "192.168.100.60/24"
