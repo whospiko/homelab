@@ -1,5 +1,5 @@
-output "lab_nodes" {
-  description = "Summary of core lab LXC containers"
+output "platform_nodes" {
+  description = "Summary of core platform LXC containers"
   value = {
     jenkins_controller = {
       vm_id = module.jenkins_controller.vm_id
