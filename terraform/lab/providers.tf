@@ -1,4 +1,6 @@
 terraform {
+  required_version = ">= 1.5.0"
+
   required_providers {
     proxmox = {
       source  = "bpg/proxmox"
@@ -8,7 +10,7 @@ terraform {
 }
 
 provider "proxmox" {
-  endpoint  = "https://192.168.100.10:8006/"
+  endpoint  = var.proxmox_endpoint
   api_token = var.proxmox_api_token
   insecure  = true
 }
