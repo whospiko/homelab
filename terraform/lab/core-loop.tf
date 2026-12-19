@@ -1,5 +1,5 @@
 # ---------------------------------------------------------
-# 2. Jenkins Controller (CT 203)
+# 1. Jenkins Controller (CT 203)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "jenkins_controller" {
   description  = "Jenkins Controller - 0 Executors"
@@ -36,14 +36,14 @@ resource "proxmox_virtual_environment_container" "jenkins_controller" {
   }
 
   cpu { cores = 2 }
-  memory { # More RAM for Java
-    dedicated = 3072
+  memory {
+    dedicated = 4096
     swap      = 512
   }
 }
 
 # ---------------------------------------------------------
-# 3. Jenkins Agent Docker (CT 204)
+# 2. Jenkins Agent Docker (CT 204)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
   description  = "Jenkins Agent (Docker host)"
@@ -79,13 +79,12 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
     type             = "debian"
   }
 
-  cpu { cores = 4 } # Upgraded from 2 cores (+2 from Git Forge)
+  cpu { cores = 2 }
   memory {
-    dedicated = 4096 # Upgraded from 2048 MB (+2048 MB from Git Forge)
-    swap      = 2048 # Upgraded from 512 MB (+512 MB from Git Forge)
+    dedicated = 6144
+    swap      = 2048
   }
 
-  # CRUCIAL FOR DOCKER INSIDE LXC:
   features {
     nesting = true
     #keyctl  = true
@@ -93,7 +92,7 @@ resource "proxmox_virtual_environment_container" "jenkins_agent_docker" {
 }
 
 # ---------------------------------------------------------
-# 5. k3s Server (CT 210)
+# 3. k3s Server (CT 210)
 # ---------------------------------------------------------
 resource "proxmox_virtual_environment_container" "k3s_server" {
   description  = "k3s Server Node"
@@ -130,61 +129,9 @@ resource "proxmox_virtual_environment_container" "k3s_server" {
     cores = 2
   }
   memory {
-    dedicated = 4096
-    swap      = 1024
-  } # Generous RAM for k8s
+    dedicated = 8192
+    swap      = 2048
+  } # 8 GB RAM for k8s
 
   features { nesting = true }
 }
-
-# ---------------------------------------------------------
-# 6. Client VPS Simulation (CT 211)
-# ---------------------------------------------------------
-# resource "proxmox_virtual_environment_container" "client_vps" {
-#   description  = "Client VPS - Docker + Nginx Blue/Green"
-#   node_name    = "pve1"
-#   vm_id        = 211
-#   unprivileged = true
-# 
-#   initialization {
-#     hostname = "client-vps"
-#     ip_config {
-#       ipv4 {
-#         address = "192.168.100.61/24"
-#         gateway = "192.168.100.1"
-#       }
-#     }
-#     user_account {
-#       keys = var.ssh_keys
-#     }
-#   }
-# 
-#   network_interface {
-#     name   = "eth0"
-#     bridge = "vmbr0"
-#   }
-# 
-#   disk {
-#     datastore_id = "local-lvm"
-#     size         = 16
-#   }
-# 
-#   operating_system {
-#     template_file_id = "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst"
-#     type             = "debian"
-#   }
-# 
-#   cpu {
-#     cores = 1
-#   }
-# 
-#   memory {
-#     dedicated = 2048
-#     swap      = 512
-#   }
-# 
-#   # Required for Docker inside LXC
-#   features {
-#     nesting = true
-#   }
-# }
